@@ -50,7 +50,7 @@ func (dm *DatabaseManager) GetDatabase(db_name string) (*sql.DB, error) {
 	}
 
 	delete(dm.db_list, db_name)
-	return nil, fmt.Errorf("[Err] do not establish a connection with db_name: %s", db_name)
+	return nil, fmt.Errorf("[Err] do not establish a connection with %s", db_name)
 }
 
 func (dm *DatabaseManager) DisconnWithDatabase(db_name string) error {

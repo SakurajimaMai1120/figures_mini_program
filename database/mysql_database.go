@@ -1,14 +1,34 @@
 package database
 
-// type User struct {
-// 	id int
-// 	phone string
-// 	username string
-// 	status string
-// }
+import (
+	"fmt"
+	"my_golang_demo/config"
+	_ "github.com/go-sql-driver/mysql"
+)
 
-// type WechatAssociatedAccount struct {
-// 	open_id string
-// 	union_id string
-// 	session_key string
-// }
+func CreateAppUserInfoTable() error {
+	var err error
+
+	dm := GetDatabaseManager()
+	db, err := dm.ConnectToDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME, "mysql", "root:jzx12345@tcp(127.0.0.1:3306)/figures?charset=utf8mb4&parseTime=True&loc=Local")
+	if err != nil {
+		return fmt.Errorf("conn database fail: %w", err)
+	}
+
+	create_table_sql_cmd := `CREATE TABLE app_user_info (
+		id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+		openid VARCHAR(64) NOT NULL COMMENT '微信用户唯一标识符',
+		unionid VARCHAR(64) DEFAULT NULL COMMENT '微信开放平台关联ID',
+		nickname VARCHAR(64) NOT NULL COMMENT '小程序内用户名称',
+		avatar VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
+		phone VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号'
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小程序用户信息表'`
+
+	if _, exec_err := db.Exec(create_table_sql_cmd); exec_err != nil {
+		return fmt.Errorf("create userinfo table fail: %w", exec_err)
+	}
+
+	fmt.Println("create userinfo table succ")
+
+	return nil
+}
