@@ -9,13 +9,18 @@ type figures_db struct {
 	db_name string
 }
 
-func (db *figures_db) Init(db_name string) {
+func (db *figures_db) Init(db_name string) error {
 	db.db_name = db_name
 	dm := GetDatabase_Manager()
 	sql_db := &SQLDatabase{}
 	if err := sql_db.Init(db_name); err != nil {
+		return fmt.Errorf("%s init fail: %w", db_name, err)
+	}
+
+	if err := dm.RegisterDatabase(db_name, sql_db); err != nil {
 
 	}
+	return nil
 }
 
 func CreateAppUserInfoTable() error {
