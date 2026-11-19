@@ -1,51 +1,45 @@
 package database
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"sync"
-	"database/sql"
 )
 
-type DatabaseManager struct {
-	db_list map[string]*sql.DB
+type Database interface {
+	Init() error
+	Close() error
+}
+
+type Database_Manager struct {
+	db_list map[string]Database
 }
 
 var (
-	db_manager *DatabaseManager
-	once sync.Once
+	db_manager *Database_Manager
+	once       sync.Once
 )
 
-func GetDatabaseManager() *DatabaseManager {
-	once.Do(func(){
-		db_manager = &DatabaseManager{db_list: make(map[string]*sql.DB)}
+func GetDatabase_Manager() *Database_Manager {
+	once.Do(func() {
+		dm := &Database_Manager{db_list: make(map[string]Database)}
+		if err := dm.Init(); err != nil {
+			fmt.Printf("database manager init fail: %w", err)
+			os.Exit(1)
+		}
+		db_manager = dm
 	})
 
 	return db_manager
 }
 
-func (dm *DatabaseManager) ConnectToDatabase(db_name string, driver_name string, dns string) (*sql.DB, error) {
-	if db, _ := dm.GetDatabase(db_name); db != nil {
-		return db, nil
-	}
-
-	db, err := sql.Open(driver_name, dns)
-
-	if err != nil {
-		return nil, fmt.Errorf("[Err] open %s fail\n Detail:%w\n", db_name, err)
-	}
-
-	if err := db.Ping(); err != nil {
-		return nil, fmt.Errorf("[Err] connect %s fail\n Detail:%w\n", db_name, err)
-	}
-
-	fmt.Printf("[info] connect %s success\n", db_name)
-	
-	dm.db_list[db_name] = db
-	return db, nil
+func (dm *Database_Manager) Init() error {
+	return nil
 }
 
-func (dm *DatabaseManager) GetDatabase(db_name string) (*sql.DB, error) {
-	if db, ok :=  dm.db_list[db_name]; ok && (db != nil) {
+func (dm *Database_Manager) GetDatabase(db_name string) (Database, error) {
+	if db, ok := dm.db_list[db_name]; ok && (db != nil) {
 		return db, nil
 	}
 
@@ -53,7 +47,16 @@ func (dm *DatabaseManager) GetDatabase(db_name string) (*sql.DB, error) {
 	return nil, fmt.Errorf("[Err] do not establish a connection with %s", db_name)
 }
 
-func (dm *DatabaseManager) DisconnWithDatabase(db_name string) error {
+func (dm *Database_Manager) RegisterDatabase(db_name string, db Database) error {
+	if db == nil || db_name == "" {
+		return errors.New("db pointer is nil or db name is null")
+	}
+
+	dm.db_list[db_name] = db
+	return nil
+}
+
+func (dm *Database_Manager) CloseDatabase(db_name string) error {
 	if db, ok := dm.db_list[db_name]; ok {
 		if db != nil {
 			db.Close()
@@ -62,15 +65,14 @@ func (dm *DatabaseManager) DisconnWithDatabase(db_name string) error {
 		delete(dm.db_list, db_name)
 		return nil
 	}
-	
+
 	return fmt.Errorf("[Err] close unknown db_name: %s", db_name)
 }
 
-func (dm *DatabaseManager) DisconnWithAllDatabases() {
+func (dm *Database_Manager) CloseAllDatabases() {
 	for db_name, _ := range dm.db_list {
-		dm.DisconnWithDatabase(db_name)
+		dm.CloseDatabase(db_name)
 	}
 
 	fmt.Println("[info] all databases close")
 }
-

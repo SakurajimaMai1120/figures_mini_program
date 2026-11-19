@@ -1,11 +1,11 @@
 package login
 
 import (
-	"net/http"
 	"encoding/json"
 	"fmt"
-	"my_golang_demo/database"
 	"my_golang_demo/config"
+	"my_golang_demo/database"
+	"net/http"
 )
 
 type WechatLoginReqBody struct {
@@ -18,14 +18,14 @@ type WechatLoginRespBody struct {
 
 type WechatAuthRespBody struct {
 	Session_key string `json:"session_key"`
-	Open_id string     `json:"openid"`
-	Errcode int
-	Errmsg string
-	Rid string
+	Open_id     string `json:"openid"`
+	Errcode     int
+	Errmsg      string
+	Rid         string
 }
 
 const url_pattern = "https://api.weixin.qq.com/sns/jscode2session?appid=%s&secret=%s&js_code=%s&grant_type=authorization_code"
-const appid = "wxb5cdbb4183cac5cf" // 小程序 AppID
+const appid = "wxb5cdbb4183cac5cf"                // 小程序 AppID
 const secret = "8c300dce59542ca5d48c7ed18f0bea60" // 小程序 AppSecretID
 
 func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
@@ -68,8 +68,8 @@ func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
 		return nil, fmt.Errorf("%w", err)
 	}
 
-	if auth_resp_body_msg.Errmsg != nil {
-		return nil, fmt.Errorf("errcode: %d\nerrmsg: %s",auth_resp_body_msg.Errcode, auth_resp_body_msg.Errmsg)
+	if auth_resp_body_msg.Errmsg != "" {
+		return nil, fmt.Errorf("errcode: %d\nerrmsg: %s", auth_resp_body_msg.Errcode, auth_resp_body_msg.Errmsg)
 	}
 
 	return &auth_resp_body_msg, nil
@@ -78,7 +78,7 @@ func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
 func checkWhetherRegistered() (bool, error) {
 	var err error
 
-	dm := GetDatabaseManager()
+	dm := database.GetDatabase_Manager()
 	user_db, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
 	if err != nil {
 		return false, err

@@ -1,34 +1,62 @@
 package database
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"my_golang_demo/config"
+	"time"
+
 	_ "github.com/go-sql-driver/mysql"
 )
 
-func CreateAppUserInfoTable() error {
-	var err error
+type SQLDatabase struct {
+	conn_handler *sql.DB
+}
 
-	dm := GetDatabaseManager()
-	db, err := dm.ConnectToDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME, "mysql", "root:jzx12345@tcp(127.0.0.1:3306)/figures?charset=utf8mb4&parseTime=True&loc=Local")
+func (db *SQLDatabase) ExecContext(ctx context.Context, sql_cmd string, args ...any) (sql.Result, error) {
+	return db.conn_handler.ExecContext(ctx, sql_cmd, args)
+}
+
+func (db *SQLDatabase) ExecQueryContext(ctx context.Context, query_cmd string, args ...any) (*sql.Rows, error) {
+	return db.conn_handler.QueryContext(ctx, query_cmd, args...)
+}
+
+func (db *SQLDatabase) ExecQueryRowContext(ctx context.Context, query_cmd string, args ...any) *sql.Row {
+	return db.conn_handler.QueryRowContext(ctx, query_cmd, args...)
+}
+
+func (db *SQLDatabase) Init(db_name string) error {
+	if db.conn_handler != nil {
+		return nil
+	}
+
+	dns := fmt.Sprintf(config.MYSQL_DNS_PATTERN, db_name)
+	conn, err := sql.Open("mysql", dns)
 	if err != nil {
-		return fmt.Errorf("conn database fail: %w", err)
+		return fmt.Errorf("connect fail: %w", err)
 	}
 
-	create_table_sql_cmd := `CREATE TABLE app_user_info (
-		id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-		openid VARCHAR(64) NOT NULL COMMENT '微信用户唯一标识符',
-		unionid VARCHAR(64) DEFAULT NULL COMMENT '微信开放平台关联ID',
-		nickname VARCHAR(64) NOT NULL COMMENT '小程序内用户名称',
-		avatar VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
-		phone VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号'
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小程序用户信息表'`
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	if _, exec_err := db.Exec(create_table_sql_cmd); exec_err != nil {
-		return fmt.Errorf("create userinfo table fail: %w", exec_err)
+	if err := conn.PingContext(ctx); err != nil {
+		conn.Close()
+		return fmt.Errorf("ping timeout: %w", err)
 	}
 
-	fmt.Println("create userinfo table succ")
+	db.conn_handler = conn
+	return nil
+}
+
+func (db *SQLDatabase) Close() error {
+	if db.conn_handler == nil {
+		return fmt.Errorf("conn_handler is nil")
+	}
+
+	if err := db.conn_handler.Close(); err != nil {
+		return err
+	}
 
 	return nil
 }

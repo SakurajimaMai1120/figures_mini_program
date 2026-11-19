@@ -12,7 +12,7 @@ func main() {
 	if create_err := database.CreateAppUserInfoTable(); create_err != nil {
 		fmt.Println(create_err)
 	}
-	
+
 	// http.HandleFunc("/login", login.HandleLoginReq)
 
 	// err := http.ListenAndServe(":9090", nil)
