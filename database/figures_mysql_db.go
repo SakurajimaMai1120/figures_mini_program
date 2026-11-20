@@ -1,35 +1,45 @@
 package database
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"my_golang_demo/config"
+	"time"
 )
 
-type figures_db struct {
+type Figures_trade_db struct {
 	db_name string
 }
 
-func (db *figures_db) Init(db_name string) error {
-	db.db_name = db_name
+func (db *Figures_trade_db) Init() error {
+	sql_db := &sqlDatabase{}
 	dm := GetDatabase_Manager()
-	sql_db := &SQLDatabase{}
-	if err := sql_db.Init(db_name); err != nil {
-		return fmt.Errorf("%s init fail: %w", db_name, err)
+
+	if err := sql_db.Init(config.FIGURES_TRADE_DB_NAME); err != nil {
+		return fmt.Errorf("%s init fail: %w", config.FIGURES_TRADE_DB_NAME, err)
 	}
 
-	if err := dm.RegisterDatabase(db_name, sql_db); err != nil {
-
+	if err := dm.RegisterDatabase(config.FIGURES_TRADE_DB_NAME, sql_db); err != nil {
+		return fmt.Errorf("%s reg to dm fail: %w", config.FIGURES_TRADE_DB_NAME, err)
 	}
+
+	db.db_name = config.FIGURES_TRADE_DB_NAME
 	return nil
 }
 
-func CreateAppUserInfoTable() error {
+func (db *Figures_trade_db) CreateAppUserInfoTable() error {
 	var err error
 
 	dm := GetDatabase_Manager()
-	db, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
+	dms_interface, err := dm.GetDatabase(db.db_name)
 	if err != nil {
 		return fmt.Errorf("conn database fail: %w", err)
+	}
+
+	dms, ok := dms_interface.(*sqlDatabase)
+	if !ok {
+		return errors.New("type cast fail")
 	}
 
 	create_table_sql_cmd := `CREATE TABLE IF NOT EXISTS app_user_info (
@@ -41,7 +51,11 @@ func CreateAppUserInfoTable() error {
 		phone VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号'
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小程序用户信息表'`
 
-	if _, exec_err := db.Exec(create_table_sql_cmd); exec_err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+
+	defer cancel()
+
+	if _, exec_err := dms.ExecContext(ctx, create_table_sql_cmd); exec_err != nil {
 		return fmt.Errorf("create userinfo table fail: %w", exec_err)
 	}
 

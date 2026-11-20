@@ -7,13 +7,13 @@ import (
 	"sync"
 )
 
-type Database interface {
-	Init() error
+type database interface {
+	Init(db_name string) error
 	Close() error
 }
 
 type Database_Manager struct {
-	db_list map[string]Database
+	db_list map[string]database
 }
 
 var (
@@ -23,12 +23,13 @@ var (
 
 func GetDatabase_Manager() *Database_Manager {
 	once.Do(func() {
-		dm := &Database_Manager{db_list: make(map[string]Database)}
+		dm := &Database_Manager{db_list: make(map[string]database)}
 		if err := dm.Init(); err != nil {
-			fmt.Printf("database manager init fail: %w", err)
+			fmt.Printf("database manager init fail: %v", err)
 			os.Exit(1)
 		}
 		db_manager = dm
+		fmt.Println("dm init succ")
 	})
 
 	return db_manager
@@ -38,7 +39,7 @@ func (dm *Database_Manager) Init() error {
 	return nil
 }
 
-func (dm *Database_Manager) GetDatabase(db_name string) (Database, error) {
+func (dm *Database_Manager) GetDatabase(db_name string) (database, error) {
 	if db, ok := dm.db_list[db_name]; ok && (db != nil) {
 		return db, nil
 	}
@@ -47,7 +48,7 @@ func (dm *Database_Manager) GetDatabase(db_name string) (Database, error) {
 	return nil, fmt.Errorf("[Err] do not establish a connection with %s", db_name)
 }
 
-func (dm *Database_Manager) RegisterDatabase(db_name string, db Database) error {
+func (dm *Database_Manager) RegisterDatabase(db_name string, db database) error {
 	if db == nil || db_name == "" {
 		return errors.New("db pointer is nil or db name is null")
 	}

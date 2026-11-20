@@ -2,16 +2,10 @@ package main
 
 import (
 	"fmt"
-	// "net/http"
-	// "my_golang_demo/login"
 	"my_golang_demo/database"
 )
 
 func main() {
-
-	if create_err := database.CreateAppUserInfoTable(); create_err != nil {
-		fmt.Println(create_err)
-	}
 
 	// http.HandleFunc("/login", login.HandleLoginReq)
 
@@ -19,4 +13,12 @@ func main() {
 	// if err != nil {
 	// 	fmt.Println("listen fail")
 	// }
+
+	db := database.Figures_trade_db{}
+	if err := db.Init(); err != nil {
+		fmt.Println(err)
+	}
+	if err := db.CreateAppUserInfoTable(); err != nil {
+		fmt.Println(err)
+	}
 }
