@@ -21,7 +21,7 @@ var (
 	once       sync.Once
 )
 
-func GetDatabase_Manager() *Database_Manager {
+func GetDatabaseManager() *Database_Manager {
 	once.Do(func() {
 		dm := &Database_Manager{db_list: make(map[string]database)}
 		if err := dm.Init(); err != nil {
@@ -39,18 +39,13 @@ func (dm *Database_Manager) Init() error {
 	return nil
 }
 
-func (dm *Database_Manager) GetDatabase(db_name string) (database, error) {
-	if db, ok := dm.db_list[db_name]; ok && (db != nil) {
-		return db, nil
-	}
-
-	delete(dm.db_list, db_name)
-	return nil, fmt.Errorf("[Err] do not establish a connection with %s", db_name)
-}
-
 func (dm *Database_Manager) RegisterDatabase(db_name string, db database) error {
 	if db == nil || db_name == "" {
 		return errors.New("db pointer is nil or db name is null")
+	}
+
+	if db_in_list, ok := dm.db_list[db_name]; ok && db_in_list != nil {
+		return fmt.Errorf("%s has been registered\n", db_name)
 	}
 
 	dm.db_list[db_name] = db

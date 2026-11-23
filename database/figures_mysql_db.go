@@ -9,37 +9,28 @@ import (
 )
 
 type Figures_trade_db struct {
-	db_name string
+	executor sqlExecutor
 }
 
 func (db *Figures_trade_db) Init() error {
-	sql_db := &sqlDatabase{}
-	dm := GetDatabase_Manager()
 
-	if err := sql_db.Init(config.FIGURES_TRADE_DB_NAME); err != nil {
+	dms := &sqlDatabase{}
+
+	var err error
+	if err = dms.Init(config.FIGURES_TRADE_DB_NAME); err != nil {
 		return fmt.Errorf("%s init fail: %w", config.FIGURES_TRADE_DB_NAME, err)
 	}
 
-	if err := dm.RegisterDatabase(config.FIGURES_TRADE_DB_NAME, sql_db); err != nil {
-		return fmt.Errorf("%s reg to dm fail: %w", config.FIGURES_TRADE_DB_NAME, err)
+	if db.executor, err = dms.GetSQLExecutor(); err != nil {
+		return fmt.Errorf("%s get sql executor fail: %w", config.FIGURES_TRADE_DB_NAME, err)
 	}
 
-	db.db_name = config.FIGURES_TRADE_DB_NAME
 	return nil
 }
 
 func (db *Figures_trade_db) CreateAppUserInfoTable() error {
-	var err error
-
-	dm := GetDatabase_Manager()
-	dms_interface, err := dm.GetDatabase(db.db_name)
-	if err != nil {
-		return fmt.Errorf("conn database fail: %w", err)
-	}
-
-	dms, ok := dms_interface.(*sqlDatabase)
-	if !ok {
-		return errors.New("type cast fail")
+	if db.executor == nil {
+		return errors.New("executor is nil")
 	}
 
 	create_table_sql_cmd := `CREATE TABLE IF NOT EXISTS app_user_info (
@@ -55,7 +46,7 @@ func (db *Figures_trade_db) CreateAppUserInfoTable() error {
 
 	defer cancel()
 
-	if _, exec_err := dms.ExecContext(ctx, create_table_sql_cmd); exec_err != nil {
+	if _, exec_err := db.executor.ExecContext(ctx, create_table_sql_cmd); exec_err != nil {
 		return fmt.Errorf("create userinfo table fail: %w", exec_err)
 	}
 

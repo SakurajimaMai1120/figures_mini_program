@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"my_golang_demo/config"
 	"time"
@@ -15,21 +16,14 @@ type sqlDatabase struct {
 	conn_handler *sql.DB
 }
 
-func (db sqlDatabase) ExecContext(ctx context.Context, sql_cmd string, args ...any) (sql.Result, error) {
-	return db.conn_handler.ExecContext(ctx, sql_cmd, args...)
-}
-
-func (db sqlDatabase) ExecQueryContext(ctx context.Context, query_cmd string, args ...any) (*sql.Rows, error) {
-	return db.conn_handler.QueryContext(ctx, query_cmd, args...)
-}
-
-func (db sqlDatabase) ExecQueryRowContext(ctx context.Context, query_cmd string, args ...any) *sql.Row {
-	return db.conn_handler.QueryRowContext(ctx, query_cmd, args...)
+type sqlExecutor interface {
+	ExecContext(ctx context.Context, sql_cmd string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query_cmd string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query_cmd string, args ...any) *sql.Row
 }
 
 func (db *sqlDatabase) Init(db_name string) error {
 	if db.conn_handler != nil {
-		db.db_name = db_name
 		return nil
 	}
 
@@ -45,6 +39,11 @@ func (db *sqlDatabase) Init(db_name string) error {
 	if err := conn.PingContext(ctx); err != nil {
 		conn.Close()
 		return fmt.Errorf("ping timeout: %w", err)
+	}
+
+	dm := GetDatabaseManager()
+	if err := dm.RegisterDatabase(db_name, db); err != nil {
+		return fmt.Errorf("%s reg to dm fail: %w", db_name, err)
 	}
 
 	db.conn_handler = conn
@@ -63,4 +62,11 @@ func (db *sqlDatabase) Close() error {
 
 	db.conn_handler = nil
 	return nil
+}
+
+func (db *sqlDatabase) GetSQLExecutor() (sqlExecutor, error) {
+	if db.conn_handler == nil {
+		return nil, errors.New("SQLExecutor is nil")
+	}
+	return db.conn_handler, nil
 }

@@ -78,7 +78,7 @@ func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
 func checkWhetherRegistered() (bool, error) {
 	var err error
 
-	dm := database.GetDatabase_Manager()
+	dm := database.GetDatabaseManager()
 	user_db, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
 	if err != nil {
 		return false, err
