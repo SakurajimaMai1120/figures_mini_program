@@ -16,18 +16,29 @@ type sqlDatabase struct {
 	conn_handler *sql.DB
 }
 
+type sqlConfig struct {
+	db_name string
+}
+
+func (config *sqlConfig) LoadConfig() error {
+	return nil
+}
+
 type sqlExecutor interface {
 	ExecContext(ctx context.Context, sql_cmd string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query_cmd string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query_cmd string, args ...any) *sql.Row
 }
 
-func (db *sqlDatabase) Init(db_name string) error {
-	if db.conn_handler != nil {
-		return nil
+func (dms *sqlDatabase) Init(dms_config *sqlConfig) error {
+	if dms.conn_handler != nil {
+		if err := dms.conn_handler.Close(); err != nil {
+			return fmt.Errorf("close previous conn fail: %w", err)
+		}
+		dms.conn_handler = nil
 	}
 
-	dns := fmt.Sprintf(config.MYSQL_DNS_PATTERN, db_name)
+	dns := fmt.Sprintf(config.MYSQL_DNS_PATTERN, dms_config.db_name)
 	conn, err := sql.Open("mysql", dns)
 	if err != nil {
 		return fmt.Errorf("connect fail: %w", err)
@@ -41,32 +52,27 @@ func (db *sqlDatabase) Init(db_name string) error {
 		return fmt.Errorf("ping timeout: %w", err)
 	}
 
-	dm := GetDatabaseManager()
-	if err := dm.RegisterDatabase(db_name, db); err != nil {
-		return fmt.Errorf("%s reg to dm fail: %w", db_name, err)
-	}
-
-	db.conn_handler = conn
-	db.db_name = db_name
+	dms.conn_handler = conn
+	dms.db_name = dms_config.db_name
 	return nil
 }
 
-func (db *sqlDatabase) Close() error {
-	if db.conn_handler == nil {
+func (dms *sqlDatabase) Close() error {
+	if dms.conn_handler == nil {
 		return fmt.Errorf("conn_handler is nil")
 	}
 
-	if err := db.conn_handler.Close(); err != nil {
+	if err := dms.conn_handler.Close(); err != nil {
 		return err
 	}
 
-	db.conn_handler = nil
+	dms.conn_handler = nil
 	return nil
 }
 
-func (db *sqlDatabase) GetSQLExecutor() (sqlExecutor, error) {
-	if db.conn_handler == nil {
+func (dms *sqlDatabase) GetSQLExecutor() (sqlExecutor, error) {
+	if dms.conn_handler == nil {
 		return nil, errors.New("SQLExecutor is nil")
 	}
-	return db.conn_handler, nil
+	return dms.conn_handler, nil
 }

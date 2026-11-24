@@ -14,7 +14,7 @@ func main() {
 	// 	fmt.Println("listen fail")
 	// }
 
-	db := database.Figures_trade_db{}
+	db := database.FiguresTradeDB{}
 	if err := db.Init(); err != nil {
 		fmt.Println(err)
 	}

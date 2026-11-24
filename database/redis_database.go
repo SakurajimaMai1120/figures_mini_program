@@ -14,32 +14,43 @@ type redisDatabase struct {
 	conn_handler *redis.Client
 }
 
+type redisConfig struct {
+	db_name string
+	redis.Options
+}
+
+func (config *redisConfig) LoadConfig() error {
+	return nil
+}
+
 type redisExecutor interface {
 	redis.Cmdable
 }
 
-func (dms *redisDatabase) Init(db_name string) error {
+func (dms *redisDatabase) Init(dms_config *redisConfig) error {
 	if dms.conn_handler != nil {
-		dms.db_name = db_name
-		return nil
+		if err := dms.conn_handler.Close(); err != nil {
+			return fmt.Errorf("close previous conn fail: %w", err)
+		}
+		dms.conn_handler = nil
 	}
 
 	client := redis.NewClient(&redis.Options{
-		Addr:     "localhost:6379",
-		Password: "",
-		DB:       0,
-		Protocol: 2,
+		Addr:     dms_config.Addr,
+		Password: dms_config.Password,
+		DB:       dms_config.DB,
+		Protocol: dms_config.Protocol,
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
 	if _, err := client.Ping(ctx).Result(); err != nil {
-		return fmt.Errorf("conn time out: %w", err)
+		return fmt.Errorf("%s conn time out: %w", dms_config.db_name, err)
 	}
 
 	dms.conn_handler = client
-	dms.db_name = db_name
+	dms.db_name = dms_config.db_name
 	return nil
 }
 

@@ -8,28 +8,33 @@ import (
 	"time"
 )
 
-type Figures_trade_db struct {
-	executor sqlExecutor
+type FiguresTradeDB struct {
+	dms sqlDatabase
 }
 
-func (db *Figures_trade_db) Init() error {
-
-	dms := &sqlDatabase{}
+func (db *FiguresTradeDB) Init(config config.DmsConfig) error {
 
 	var err error
-	if err = dms.Init(config.FIGURES_TRADE_DB_NAME); err != nil {
-		return fmt.Errorf("%s init fail: %w", config.FIGURES_TRADE_DB_NAME, err)
+
+	dms_config, ok := config.(*sqlConfig)
+	if !ok {
+		return fmt.Errorf("FiguresTradeDB recv invalid config type")
 	}
 
-	if db.executor, err = dms.GetSQLExecutor(); err != nil {
-		return fmt.Errorf("%s get sql executor fail: %w", config.FIGURES_TRADE_DB_NAME, err)
+	if err = db.dms.Init(dms_config); err != nil {
+		return fmt.Errorf("%s init fail: %w", dms_config.db_name, err)
 	}
 
 	return nil
 }
 
-func (db *Figures_trade_db) CreateAppUserInfoTable() error {
-	if db.executor == nil {
+func (db FiguresTradeDB) Close() error {
+	return db.dms.Close()
+}
+
+func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
+	executor, err := db.dms.GetSQLExecutor()
+	if err != nil {
 		return errors.New("executor is nil")
 	}
 
@@ -46,7 +51,7 @@ func (db *Figures_trade_db) CreateAppUserInfoTable() error {
 
 	defer cancel()
 
-	if _, exec_err := db.executor.ExecContext(ctx, create_table_sql_cmd); exec_err != nil {
+	if _, exec_err := executor.ExecContext(ctx, create_table_sql_cmd); exec_err != nil {
 		return fmt.Errorf("create userinfo table fail: %w", exec_err)
 	}
 
