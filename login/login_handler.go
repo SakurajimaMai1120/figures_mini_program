@@ -2,6 +2,7 @@ package login
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"my_golang_demo/config"
 	"my_golang_demo/database"
@@ -50,6 +51,21 @@ func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 	}
 
 	// 检查用户是否已注册
+	isRegistered, err := checkWhetherRegistered(auth_resp_body_msg.Open_id)
+	if err != nil {
+		fmt.Println(fmt.Errorf("[Err]: %w", err))
+		return
+	}
+
+	// 没有注册需要保存用户账户信息进数据库
+	if !isRegistered {
+		user_info := &database.UserAccountInfo{}
+		if err := saveUserAccountInfo(user_info); err != nil {
+			fmt.Println(fmt.Errorf("[Err]: %w", err))
+			return
+		}
+	}
+
 }
 
 func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
@@ -75,15 +91,47 @@ func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
 	return &auth_resp_body_msg, nil
 }
 
-func checkWhetherRegistered() (bool, error) {
-	var err error
+func checkWhetherRegistered(openid string) (bool, error) {
 
 	dm := database.GetDatabaseManager()
-	user_db, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
+	db_interface, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
 	if err != nil {
 		return false, err
 	}
 
-	search_sql_cmd := "SELECT "
+	db := db_interface.(*database.FiguresTradeDB)
+	if db == nil {
+		return false, errors.New("db type wrong")
+	}
 
+	user_info, err := db.GetUserAccountInfoByOpenid(openid)
+	if err != nil {
+		return false, err
+	}
+
+	if user_info == nil {
+		return false, nil
+	}
+
+	return true, nil
+}
+
+func saveUserAccountInfo(user_info *database.UserAccountInfo) error {
+
+	dm := database.GetDatabaseManager()
+	db_interface, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
+	if err != nil {
+		return err
+	}
+
+	db := db_interface.(*database.FiguresTradeDB)
+	if db == nil {
+		return errors.New("db type wrong")
+	}
+
+	if err := db.SaveUserAccountInfo(user_info); err != nil {
+		return err
+	}
+
+	return nil
 }

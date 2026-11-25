@@ -9,11 +9,12 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
+	"github.com/jmoiron/sqlx"
 )
 
 type sqlDatabase struct {
 	db_name      string
-	conn_handler *sql.DB
+	conn_handler *sqlx.DB
 }
 
 type sqlConfig struct {
@@ -24,10 +25,11 @@ func (config *sqlConfig) LoadConfig() error {
 	return nil
 }
 
-type sqlExecutor interface {
+type sqlxExecutor interface {
 	ExecContext(ctx context.Context, sql_cmd string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query_cmd string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query_cmd string, args ...any) *sql.Row
+	NamedExecContext(ctx context.Context, sql_cmd string, arg interface{}) (sql.Result, error)
+	NamedQueryContext(ctx context.Context, query_cmd string, arg interface{}) (*sqlx.Rows, error)
+	QueryRowxContext(ctx context.Context, query_cmd string, args ...any) *sqlx.Row
 }
 
 func (dms *sqlDatabase) Init(dms_config *sqlConfig) error {
@@ -39,7 +41,7 @@ func (dms *sqlDatabase) Init(dms_config *sqlConfig) error {
 	}
 
 	dns := fmt.Sprintf(config.MYSQL_DNS_PATTERN, dms_config.db_name)
-	conn, err := sql.Open("mysql", dns)
+	conn, err := sqlx.Open("mysql", dns)
 	if err != nil {
 		return fmt.Errorf("connect fail: %w", err)
 	}
@@ -70,7 +72,7 @@ func (dms *sqlDatabase) Close() error {
 	return nil
 }
 
-func (dms *sqlDatabase) GetSQLExecutor() (sqlExecutor, error) {
+func (dms *sqlDatabase) GetSQLExecutor() (sqlxExecutor, error) {
 	if dms.conn_handler == nil {
 		return nil, errors.New("SQLExecutor is nil")
 	}
