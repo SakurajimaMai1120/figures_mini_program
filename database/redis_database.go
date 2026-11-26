@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"my_golang_demo/config"
+
 	"github.com/redis/go-redis/v9"
 )
 
@@ -14,20 +16,11 @@ type redisDatabase struct {
 	conn_handler *redis.Client
 }
 
-type redisConfig struct {
-	db_name string
-	redis.Options
-}
-
-func (config *redisConfig) LoadConfig() error {
-	return nil
-}
-
 type redisExecutor interface {
 	redis.Cmdable
 }
 
-func (dms *redisDatabase) Init(dms_config *redisConfig) error {
+func (dms *redisDatabase) Init(dms_config *config.RedisConfig) error {
 	if dms.conn_handler != nil {
 		if err := dms.conn_handler.Close(); err != nil {
 			return fmt.Errorf("close previous conn fail: %w", err)
@@ -46,11 +39,11 @@ func (dms *redisDatabase) Init(dms_config *redisConfig) error {
 	defer cancel()
 
 	if _, err := client.Ping(ctx).Result(); err != nil {
-		return fmt.Errorf("%s conn time out: %w", dms_config.db_name, err)
+		return fmt.Errorf("%s conn time out: %w", dms_config.Db_name, err)
 	}
 
 	dms.conn_handler = client
-	dms.db_name = dms_config.db_name
+	dms.db_name = dms_config.Db_name
 	return nil
 }
 

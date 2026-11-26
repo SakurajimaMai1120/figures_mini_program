@@ -17,14 +17,6 @@ type sqlDatabase struct {
 	conn_handler *sqlx.DB
 }
 
-type sqlConfig struct {
-	db_name string
-}
-
-func (config *sqlConfig) LoadConfig() error {
-	return nil
-}
-
 type sqlxExecutor interface {
 	ExecContext(ctx context.Context, sql_cmd string, args ...any) (sql.Result, error)
 	NamedExecContext(ctx context.Context, sql_cmd string, arg interface{}) (sql.Result, error)
@@ -32,7 +24,7 @@ type sqlxExecutor interface {
 	QueryRowxContext(ctx context.Context, query_cmd string, args ...any) *sqlx.Row
 }
 
-func (dms *sqlDatabase) Init(dms_config *sqlConfig) error {
+func (dms *sqlDatabase) Init(dms_config *config.SQLConfig) error {
 	if dms.conn_handler != nil {
 		if err := dms.conn_handler.Close(); err != nil {
 			return fmt.Errorf("close previous conn fail: %w", err)
@@ -40,7 +32,7 @@ func (dms *sqlDatabase) Init(dms_config *sqlConfig) error {
 		dms.conn_handler = nil
 	}
 
-	dns := fmt.Sprintf(config.MYSQL_DNS_PATTERN, dms_config.db_name)
+	dns := fmt.Sprintf(config.MYSQL_DNS_PATTERN, dms_config.Db_name)
 	conn, err := sqlx.Open("mysql", dns)
 	if err != nil {
 		return fmt.Errorf("connect fail: %w", err)
@@ -55,7 +47,7 @@ func (dms *sqlDatabase) Init(dms_config *sqlConfig) error {
 	}
 
 	dms.conn_handler = conn
-	dms.db_name = dms_config.db_name
+	dms.db_name = dms_config.Db_name
 	return nil
 }
 

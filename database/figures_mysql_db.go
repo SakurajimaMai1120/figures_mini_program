@@ -22,17 +22,17 @@ type UserAccountInfo struct {
 	Phone    string
 }
 
-func (db *FiguresTradeDB) Init(config config.DmsConfig) error {
+func (db *FiguresTradeDB) Init(dms_config config.DmsConfig) error {
 
 	var err error
 
-	dms_config, ok := config.(*sqlConfig)
+	conf, ok := dms_config.(*config.SQLConfig)
 	if !ok {
 		return fmt.Errorf("FiguresTradeDB recv invalid config type")
 	}
 
-	if err = db.dms.Init(dms_config); err != nil {
-		return fmt.Errorf("%s init fail: %w", dms_config.db_name, err)
+	if err = db.dms.Init(conf); err != nil {
+		return fmt.Errorf("%s init fail: %w", conf.Db_name, err)
 	}
 
 	return nil
@@ -79,7 +79,7 @@ func (db *FiguresTradeDB) SaveUserAccountInfo(info *UserAccountInfo) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	sql_cmd_pattern := "INSERT INTO app_user_info (id, openid, unionid, nickname, avator, phone) VALUES(:Id, :OpenId, :UnionId, :Nickname, :Avator, :Phone)"
+	sql_cmd_pattern := "INSERT INTO app_user_info (id, openid, unionid, nickname, avatar, phone) VALUES(:id, :openid, :unionid, :nickname, :avatar, :phone)"
 
 	if _, err = executor.NamedExecContext(ctx, sql_cmd_pattern, info); err != nil {
 		return err

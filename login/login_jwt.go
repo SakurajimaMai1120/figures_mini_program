@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -15,7 +16,20 @@ import (
 *** 密钥文件不提交 github ***
 通过 「openssl genrsa -out 密钥文件名称.pem 2048」 命令即可生成 rsa256 密钥
 */
-var private_key_file_path string = ""
+var private_key_file_path string = "/Applications/golang_projects/private_key.pem"
+
+var (
+	jwt_service    *JwtService
+	construct_once sync.Once
+)
+
+func GetJwtServiceInst() *JwtService {
+	construct_once.Do(func() {
+		jwt_service = &JwtService{}
+	})
+
+	return jwt_service
+}
 
 type JwtInfo struct {
 	OpenId string `json:"openid"`

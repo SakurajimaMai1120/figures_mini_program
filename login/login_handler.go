@@ -32,7 +32,6 @@ const secret = "8c300dce59542ca5d48c7ed18f0bea60" // 小程序 AppSecretID
 func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 	fmt.Println("获取到小程序的请求")
 	var err error
-
 	defer req.Body.Close()
 
 	// 解析小程序前端发来的登录消息
@@ -43,6 +42,7 @@ func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	fmt.Println("成功解析前端发来的登录消息")
 	// 向微信服务器请求用户唯一标识
 	auth_resp_body_msg, err := wechatLoginAuth(req_body_msg.Code)
 	if err != nil {
@@ -50,6 +50,7 @@ func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	fmt.Println("成功从微信服务器获取 open_id 和 session_key")
 	// 检查用户是否已注册
 	isRegistered, err := checkWhetherRegistered(auth_resp_body_msg.Open_id)
 	if err != nil {
@@ -57,15 +58,72 @@ func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	fmt.Println("已检查用户是否注册")
 	// 没有注册需要保存用户账户信息进数据库
 	if !isRegistered {
-		user_info := &database.UserAccountInfo{}
+		user_info := &database.UserAccountInfo{Id: 1, OpenId: auth_resp_body_msg.Open_id, Nickname: "longlong", Avatar: "./photo"}
 		if err := saveUserAccountInfo(user_info); err != nil {
 			fmt.Println(fmt.Errorf("[Err]: %w", err))
 			return
 		}
+		fmt.Println("用户未注册，已完成注册")
 	}
 
+	// 保存用户 session_key
+	if err := saveUserSessionKey(auth_resp_body_msg.Open_id, auth_resp_body_msg.Session_key); err != nil {
+		fmt.Println(fmt.Errorf("[Err] save session key fail: %w", err))
+		return
+	}
+
+	fmt.Println("已保存用户 session_key")
+	// 写入 JWT Token 到回复报文
+	if err := writeAccessTokenIntoResp(resp_writer, auth_resp_body_msg); err != nil {
+		fmt.Println(fmt.Errorf("[Err] write access token fail: %w", err))
+		return
+	}
+
+	fmt.Println("将 jwt token 回填至回复报文")
+}
+
+func saveUserSessionKey(openid string, session_key string) error {
+
+	dm := database.GetDatabaseManager()
+	db_interface, err := dm.GetDatabase(config.USER_SESSION_KEY_CACHE_NAME)
+	if err != nil {
+		return fmt.Errorf("get session key cache fail: %w", err)
+	}
+
+	session_key_cache := db_interface.(*database.UserSessionCache)
+	if session_key_cache == nil {
+		return errors.New("session key cache wrong type")
+	}
+
+	if err := session_key_cache.Save(openid, session_key); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func writeAccessTokenIntoResp(resp_writer http.ResponseWriter, auth_resp *WechatAuthRespBody) error {
+
+	jwt_service := GetJwtServiceInst()
+	jti := jwt_service.GenJwtId()
+
+	auth_token_string, err := jwt_service.GenJwtEncryptionToken(auth_resp.Open_id, jti)
+	if err != nil {
+		return fmt.Errorf("gen auth token string fail: %w", err)
+	}
+
+	err = json.NewEncoder(resp_writer).Encode(map[string]string{
+		"access_token": auth_token_string,
+	})
+
+	if err != nil {
+		return fmt.Errorf("write token into resp fail: %w", err)
+	}
+	fmt.Printf("\ntoken: %s\n", auth_token_string)
+	return nil
 }
 
 func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
@@ -94,7 +152,7 @@ func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
 func checkWhetherRegistered(openid string) (bool, error) {
 
 	dm := database.GetDatabaseManager()
-	db_interface, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
+	db_interface, err := dm.GetDatabase(config.FIGURES_TRADE_DB_NAME)
 	if err != nil {
 		return false, err
 	}
@@ -119,7 +177,7 @@ func checkWhetherRegistered(openid string) (bool, error) {
 func saveUserAccountInfo(user_info *database.UserAccountInfo) error {
 
 	dm := database.GetDatabaseManager()
-	db_interface, err := dm.GetDatabase(config.WECHAT_ASSOC_ACCOUNT_DB_NAME)
+	db_interface, err := dm.GetDatabase(config.FIGURES_TRADE_DB_NAME)
 	if err != nil {
 		return err
 	}
