@@ -1,4 +1,4 @@
-package login
+package jwt_service
 
 import (
 	"crypto/rsa"

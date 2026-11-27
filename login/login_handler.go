@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"my_golang_demo/config"
 	"my_golang_demo/database"
+	"my_golang_demo/jwt_service"
 	"net/http"
 )
 
@@ -107,7 +108,7 @@ func saveUserSessionKey(openid string, session_key string) error {
 
 func writeAccessTokenIntoResp(resp_writer http.ResponseWriter, auth_resp *WechatAuthRespBody) error {
 
-	jwt_service := GetJwtServiceInst()
+	jwt_service := jwt_service.GetJwtServiceInst()
 	jti := jwt_service.GenJwtId()
 
 	auth_token_string, err := jwt_service.GenJwtEncryptionToken(auth_resp.Open_id, jti)

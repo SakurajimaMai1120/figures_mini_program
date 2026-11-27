@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"my_golang_demo/config"
 	"my_golang_demo/database"
+	"my_golang_demo/jwt_service"
 	"my_golang_demo/login"
 	"net/http"
 
@@ -23,7 +24,7 @@ func main() {
 		},
 	}
 
-	jwt_service := login.GetJwtServiceInst()
+	jwt_service := jwt_service.GetJwtServiceInst()
 	if err := jwt_service.Init(); err != nil {
 		fmt.Println(fmt.Errorf("jwt service init fail: %w", err))
 		return
