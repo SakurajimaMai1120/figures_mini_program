@@ -1,6 +1,7 @@
 package login
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"my_golang_demo/database"
 	"my_golang_demo/jwt_service"
 	"net/http"
+	"time"
 )
 
 type WechatLoginReqBody struct {
@@ -30,6 +32,10 @@ const url_pattern = "https://api.weixin.qq.com/sns/jscode2session?appid=%s&secre
 const appid = "wxb5cdbb4183cac5cf"                // 小程序 AppID
 const secret = "8c300dce59542ca5d48c7ed18f0bea60" // 小程序 AppSecretID
 
+var wechatHttpServer = &http.Client{
+	Timeout: 5 * time.Second,
+}
+
 func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 	fmt.Println("获取到小程序的请求")
 	var err error
@@ -45,7 +51,7 @@ func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 
 	fmt.Println("成功解析前端发来的登录消息")
 	// 向微信服务器请求用户唯一标识
-	auth_resp_body_msg, err := wechatLoginAuth(req_body_msg.Code)
+	auth_resp_body_msg, err := wechatLoginAuth(req.Context(), req_body_msg.Code)
 	if err != nil {
 		fmt.Println(fmt.Errorf("[Err]: %w", err))
 		return
@@ -53,7 +59,7 @@ func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 
 	fmt.Println("成功从微信服务器获取 open_id 和 session_key")
 	// 检查用户是否已注册
-	isRegistered, err := checkWhetherRegistered(auth_resp_body_msg.Open_id)
+	isRegistered, err := checkWhetherRegistered(req.Context(), auth_resp_body_msg.Open_id)
 	if err != nil {
 		fmt.Println(fmt.Errorf("[Err]: %w", err))
 		return
@@ -63,7 +69,7 @@ func HandleLoginReq(resp_writer http.ResponseWriter, req *http.Request) {
 	// 没有注册需要保存用户账户信息进数据库
 	if !isRegistered {
 		user_info := &database.UserAccountInfo{Id: 1, OpenId: auth_resp_body_msg.Open_id, Nickname: "longlong", Avatar: "./photo"}
-		if err := saveUserAccountInfo(user_info); err != nil {
+		if err := saveUserAccountInfo(req.Context(), user_info); err != nil {
 			fmt.Println(fmt.Errorf("[Err]: %w", err))
 			return
 		}
@@ -127,10 +133,20 @@ func writeAccessTokenIntoResp(resp_writer http.ResponseWriter, auth_resp *Wechat
 	return nil
 }
 
-func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
-	var err error
+func wechatLoginAuth(ctx context.Context, code string) (*WechatAuthRespBody, error) {
 
-	resp, err := http.Get(fmt.Sprintf(url_pattern, appid, secret, code))
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		fmt.Sprintf(url_pattern, appid, secret, code),
+		nil,
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf("new request fail: %w", err)
+	}
+
+	resp, err := wechatHttpServer.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
@@ -150,7 +166,7 @@ func wechatLoginAuth(code string) (*WechatAuthRespBody, error) {
 	return &auth_resp_body_msg, nil
 }
 
-func checkWhetherRegistered(openid string) (bool, error) {
+func checkWhetherRegistered(ctx context.Context, openid string) (bool, error) {
 
 	dm := database.GetDatabaseManager()
 	db_interface, err := dm.GetDatabase(config.FIGURES_TRADE_DB_NAME)
@@ -163,7 +179,7 @@ func checkWhetherRegistered(openid string) (bool, error) {
 		return false, errors.New("db type wrong")
 	}
 
-	user_info, err := db.GetUserAccountInfoByOpenid(openid)
+	user_info, err := db.GetUserAccountInfoByOpenid(ctx, openid)
 	if err != nil {
 		return false, err
 	}
@@ -175,7 +191,7 @@ func checkWhetherRegistered(openid string) (bool, error) {
 	return true, nil
 }
 
-func saveUserAccountInfo(user_info *database.UserAccountInfo) error {
+func saveUserAccountInfo(ctx context.Context, user_info *database.UserAccountInfo) error {
 
 	dm := database.GetDatabaseManager()
 	db_interface, err := dm.GetDatabase(config.FIGURES_TRADE_DB_NAME)
@@ -188,7 +204,7 @@ func saveUserAccountInfo(user_info *database.UserAccountInfo) error {
 		return errors.New("db type wrong")
 	}
 
-	if err := db.SaveUserAccountInfo(user_info); err != nil {
+	if err := db.SaveUserAccountInfo(ctx, user_info); err != nil {
 		return err
 	}
 

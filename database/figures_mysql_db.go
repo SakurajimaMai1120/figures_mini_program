@@ -71,7 +71,7 @@ func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
 	return nil
 }
 
-func (db *FiguresTradeDB) UpdateAppUserInfo(openid string, key string, value string) error {
+func (db *FiguresTradeDB) UpdateAppUserInfo(ctx context.Context, openid string, key string, value string) error {
 
 	executor, err := db.dms.GetSQLExecutor()
 	if err != nil {
@@ -80,7 +80,7 @@ func (db *FiguresTradeDB) UpdateAppUserInfo(openid string, key string, value str
 
 	sql_cmd := `UPDATE app_user_info SET ?=? WHERE openid=?`
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 
 	defer cancel()
 
@@ -126,13 +126,13 @@ func (db *FiguresTradeDB) CreateFigureInfoTable() error {
 	return nil
 }
 
-func (db *FiguresTradeDB) SaveUserAccountInfo(info *UserAccountInfo) error {
+func (db *FiguresTradeDB) SaveUserAccountInfo(ctx context.Context, info *UserAccountInfo) error {
 	executor, err := db.dms.GetSQLExecutor()
 	if err != nil {
 		return errors.New("db is not inited")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	sql_cmd_pattern := "INSERT INTO app_user_info (id, openid, unionid, nickname, avatar, phone) VALUES(:id, :openid, :unionid, :nickname, :avatar, :phone)"
@@ -144,13 +144,13 @@ func (db *FiguresTradeDB) SaveUserAccountInfo(info *UserAccountInfo) error {
 	return nil
 }
 
-func (db *FiguresTradeDB) GetUserAccountInfoByOpenid(openid string) (*UserAccountInfo, error) {
+func (db *FiguresTradeDB) GetUserAccountInfoByOpenid(ctx context.Context, openid string) (*UserAccountInfo, error) {
 	executor, err := db.dms.GetSQLExecutor()
 	if err != nil {
 		return nil, errors.New("db is not inited")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	row_result := executor.QueryRowxContext(

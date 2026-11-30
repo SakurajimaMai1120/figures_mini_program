@@ -48,16 +48,22 @@ func GetAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	user_info, err := db.GetUserAccountInfoByOpenid(jwt_payload.OpenId)
+	user_info, err := db.GetUserAccountInfoByOpenid(req.Context(), jwt_payload.OpenId)
 	if err != nil {
 		resp_writer.WriteHeader(http.StatusInternalServerError)
-		fmt.Println("search info fail: %w", err)
+		fmt.Println(fmt.Errorf("search info fail: %w", err))
 		return
 	}
 
 	if user_info == nil {
 		resp_writer.WriteHeader(http.StatusInternalServerError)
 		fmt.Println("user not found")
+		return
+	}
+
+	if write_num, err := resp_writer.Write([]byte(config.USER_AVATAR_STORE_PATH + user_info.Avatar)); err != nil || write_num != len(user_info.Avatar) {
+		resp_writer.WriteHeader(http.StatusInternalServerError)
+		fmt.Println(fmt.Errorf("write avatar into resp msg fail: %w", err))
 		return
 	}
 }
