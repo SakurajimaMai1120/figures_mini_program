@@ -22,6 +22,9 @@ type UserAccountInfo struct {
 	Phone    string
 }
 
+type CreateOrderInput struct {
+}
+
 func (db *FiguresTradeDB) Init(dms_config config.DmsConfig) error {
 
 	var err error
@@ -101,16 +104,14 @@ func (db *FiguresTradeDB) CreateFigureInfoTable() error {
 	}
 
 	sql_cmd := `CREATE TABLE IF NOT EXISTS figures_info (
-		id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+		id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 		name VARCHAR(64) NOT NULL COMMENT '手办名称',
 		ip VARCHAR(64) NOT NULL COMMENT 'ip 名称',
-		seller VARCHAR(64) DEFAULT NULL COMMENT '如果个人发售，则填写用户 openid；如果是工作室制作发售，则填空',
-		studio VARCHAR(64) DEFAULT NULL COMMENT '如果由工作室制作发售，则填写工作室名称；如果仅是个人转售，则填空',
-		price UNSIGNED INT NOT NULL COMMENT '价格',
-		status VARCHAR(64) ENUM('PRESALE','RESERVE','SELL') NOT NULL COMMENT '发售状态',
 		size VARCHAR(32) DEFAULT NULL COMMENT '尺寸大小',
 		title VARCHAR(255) NOT NULL COMMENT '标题',
-		introduction VARCHAR(255) DEFAULT COMMENT '简介',
+		introduction VARCHAR(255) DEFAULT NULL COMMENT '简介',
+		producer VARCHAR(255) DEFAULT NULL COMMENT '制作方',
+		seller VARCHAR(255) DEFAULT NULL COMMENT '销售方',
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='手办商品信息表'`
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -122,6 +123,66 @@ func (db *FiguresTradeDB) CreateFigureInfoTable() error {
 	}
 
 	fmt.Println("create figure info table succ")
+
+	return nil
+}
+
+func (db *FiguresTradeDB) CreateOrderTable() error {
+	executor, err := db.dms.GetSQLExecutor()
+	if err != nil {
+		return errors.New("executor is nil")
+	}
+
+	sql_cmd := `CREATE TABLE IF NOT EXISTS figure_orders (
+		id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+		order_no VARCHAR(64) NOT NULL COMMENT '订单编号',
+		openid VARCHAR(64) NOT NULL COMMENT '下单用户的用户标识',
+		status VARCHAR(32) ENUM('PENDING_PAYMENT','PAID','SHIPPED','COMPLETED','CANCELED') NOT NULL COMMENT '订单状态',
+		total_amount_cents BIGINT NOT NULL COMMENT '订单总金额，单位：分，防止精度丢失',
+		payment_no VARCHAR(128) DEFAULT NULL COMMENT '第三方交易单号',
+		created_at DATETIME NOT NULL COMMENT '订单创建时间',
+		paid_at DATETIME NOT NULL COMMENT '订单支付时间',
+		shipped_at DATETIME NOT NULL COMMENT '订单发货时间',
+		completed_at DATETIME NOT NULL COMMENT '订单完成时间',
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='手办商品订单表'`
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+
+	defer cancel()
+
+	if _, exec_err := executor.ExecContext(ctx, sql_cmd); exec_err != nil {
+		return fmt.Errorf("create figure orders table fail: %w", exec_err)
+	}
+
+	fmt.Println("create figure orders table succ")
+
+	return nil
+}
+
+func (db *FiguresTradeDB) CreateOrderItemTable() error {
+	executor, err := db.dms.GetSQLExecutor()
+	if err != nil {
+		return errors.New("executor is nil")
+	}
+
+	sql_cmd := `CREATE TABLE IF NOT EXISTS figure_order_items (
+		id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+		order_no VARCHAR(64) NOT NULL COMMENT '订单编号',
+		product_id BIGINT UNSIGNED NOT NULL COMMENT '商品编号',
+		product_title VARCHAR(255) NOT NULL COMMENT '下单时商品名称快照',
+		quantity INT UNSIGNED NOT NULL COMMENT '下单数量',
+		product_price BIGINT UNSIGNED NOT NULL COMMENT '下单时商品价格快照',
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='手办商品订单明细表'`
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+
+	defer cancel()
+
+	if _, exec_err := executor.ExecContext(ctx, sql_cmd); exec_err != nil {
+		return fmt.Errorf("create figure order items table fail: %w", exec_err)
+	}
+
+	fmt.Println("create figure order items table succ")
 
 	return nil
 }
@@ -170,4 +231,8 @@ func (db *FiguresTradeDB) GetUserAccountInfoByOpenid(ctx context.Context, openid
 	}
 
 	return &info, nil
+}
+
+func (db *FiguresTradeDB) CreateOrder(ctx context.Context, openid string, input *CreateOrderInput) error {
+	return nil
 }

@@ -18,13 +18,17 @@ func main() {
 		return
 	}
 
+	// 目前简略方案，后续需整改搭配使用 Nginx 负载均衡
+	http.Handle("/avatar/",
+		http.StripPrefix("/avatar/", http.FileServer(http.Dir(config.USER_AVATAR_STORE_PATH))))
+
 	http.HandleFunc("/login", login.HandleLoginReq)
 	http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("pong"))
 	})
 	fmt.Println("服务已开启")
-	http.ListenAndServe(":9090", nil)
+	http.ListenAndServe(config.MINI_PROGRAM_BACKEND_SOCK, nil)
 }
 
 func moduleInit() error {

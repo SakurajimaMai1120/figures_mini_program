@@ -31,7 +31,7 @@ func UploadAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 
 	auth_string := req.Header.Get("Authorization")
 	jwt_inst := jwt_service.GetJwtServiceInst()
-
+	// 解析 Jwt Token
 	jwt_info, err := jwt_inst.ParseJwtEncryptionToken(auth_string[len("Bearer")+1:])
 	if err != nil {
 		resp_writer.WriteHeader(http.StatusUnauthorized)
@@ -39,6 +39,7 @@ func UploadAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// 从 HTTP 请求体中获取图片的二进制内容
 	avatar_src, _, err := req.FormFile("avatar")
 	if err != nil {
 		resp_writer.WriteHeader(http.StatusBadRequest)
@@ -46,6 +47,7 @@ func UploadAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// 解析图片格式 -> format 变量、配置（深度、颜色等）
 	_, format, err := image.DecodeConfig(avatar_src)
 	if err != nil {
 		resp_writer.WriteHeader(http.StatusBadRequest)
@@ -53,6 +55,7 @@ func UploadAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// 获取对应图片格式的文件拓展名
 	ext, ok := file_extension_map[format]
 	if !ok {
 		resp_writer.WriteHeader(http.StatusBadRequest)
@@ -60,12 +63,14 @@ func UploadAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// 在解析图片格式的时候会读取文件内容，因此改变了文件的读写指针，所以要恢复
 	if _, err := avatar_src.Seek(0, io.SeekStart); err != nil {
 		resp_writer.WriteHeader(http.StatusInternalServerError)
 		fmt.Println(fmt.Errorf("move io pointer fail: %w", err))
 		return
 	}
 
+	// 创建临时文件，如果一上来就替换，后续操作失败会导致新旧头像图片均失效
 	tmp_file, err := os.CreateTemp("/tmp", "avatar-*"+ext)
 	if err != nil {
 		resp_writer.WriteHeader(http.StatusInternalServerError)
@@ -82,8 +87,11 @@ func UploadAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// 使用 Openid 计算哈希值作为头像文件名
 	file_hash := sha256.Sum256([]byte(jwt_info.OpenId))
 	hash_string := hex.EncodeToString(file_hash[:])
+
+	// 暂时方案存储至服务器具体路径下，后续需整改成 Nginx
 	new_file_path := config.USER_AVATAR_STORE_PATH + hash_string + ext // 文件存储路径 + openid 哈希值 + 图片拓展名
 	if err := os.Rename("/tmp"+tmp_file.Name(), new_file_path); err != nil {
 		os.Remove(new_file_path)
@@ -92,7 +100,8 @@ func UploadAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	if err := json.NewEncoder(resp_writer).Encode(UploadAvatarResp{Avatar_url: new_file_path}); err != nil {
+	// 将访问头像图片的 URL 直接返回
+	if err := json.NewEncoder(resp_writer).Encode(UploadAvatarResp{Avatar_url: config.MINI_PROGRAM_BACKEND_SOCK + "/avatars/" + new_file_path}); err != nil {
 		fmt.Println(fmt.Errorf("write url into resp fail: %w", err))
 	}
 }
