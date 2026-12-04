@@ -110,7 +110,7 @@ func (db *FiguresTradeDB) CreateFigureInfoTable() error {
 		size VARCHAR(32) DEFAULT NULL COMMENT '尺寸大小',
 		title VARCHAR(255) NOT NULL COMMENT '标题',
 		introduction VARCHAR(255) DEFAULT NULL COMMENT '简介',
-		detail VARCHAR(255) DEFAULT NULL COMMENT '商品详情',
+		detail TEXT DEFAULT NULL COMMENT '商品详情',
 		producer VARCHAR(255) DEFAULT NULL COMMENT '制作方',
 		seller VARCHAR(255) DEFAULT NULL COMMENT '销售方',
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='手办商品信息表'`
@@ -139,22 +139,23 @@ func (db *FiguresTradeDB) CreateAuctionInfoTable() error {
 		id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 		product_id BIGINT UNSIGNED NOT NULL COMMENT '商品编号',
 		starting_price BIGINT UNSIGNED NOT NULL COMMENT '起拍价，单位为：分',
-		bid_price BIGINT UNSIGNED NOT NULL COMMENT '竞拍价，单位为：分',
+		minimum_increase INT UNSIGNED NOT NULL COMMENT '最低加价增幅，单位为：分',
 		auction_price BIGINT UNSIGNED NOT NULL COMMENT '成交价，单位为：分',
 		bid_deposit BIGINT UNSIGNED NOT NULL COMMENT '竞拍保证金，单元为：分',
 		started_at DATETIME NOT NULL COMMENT '竞拍开始时间',
 		ended_at DATETIME NOT NULL COMMENT '竞拍截止时间',
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='手办商品信息表'`
+		bidding_records JSON DEFAULT NULL COMMENT '竞价记录',
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='手办拍卖表'`
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 
 	defer cancel()
 
 	if _, exec_err := executor.ExecContext(ctx, sql_cmd); exec_err != nil {
-		return fmt.Errorf("create figure info table fail: %w", exec_err)
+		return fmt.Errorf("create auction info table fail: %w", exec_err)
 	}
 
-	fmt.Println("create figure info table succ")
+	fmt.Println("create auction info table succ")
 
 	return nil
 }
