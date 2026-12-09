@@ -2,10 +2,14 @@ package database
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"my_golang_demo/config"
+	"slices"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type AuctionEvent struct {
@@ -15,11 +19,13 @@ type AuctionEvent struct {
 }
 
 type AuctionInfo struct {
-	Auction_id       uint64
-	starting_price   uint64
-	minimum_increase uint64
-	started_at       time.Time
-	ended_at         time.Time
+	Starting_price   uint64
+	Minimum_increase uint64
+	Status           string
+	Started_at       time.Time
+	Ended_at         time.Time
+	Access_list      []string
+	Bid_record_list  []AuctionEvent
 }
 
 type AuctionEventManager struct {
@@ -42,28 +48,47 @@ func (db *AuctionEventManager) Init(dms_config config.DmsConfig) error {
 	return nil
 }
 
-func (db *AuctionEventManager) PublishAuction(ctx context.Context, auction_info AuctionInfo) error {
+func (db *AuctionEventManager) PublishAuction(ctx context.Context, auction_id uint64, auction_info AuctionInfo) error {
+
+	if err := db.validateAuctionInfo(ctx, auction_id, auction_info); err != nil {
+		return fmt.Errorf("auction info invalid: %w", err)
+	}
+
+	if err := db.saveAuctionInfo(ctx, auction_id, auction_info); err != nil {
+		return fmt.Errorf("save info fail: %w", err)
+	}
+
+	return nil
+}
+
+func (db *AuctionEventManager) validateAuctionInfo(ctx context.Context, auction_id uint64, auction_info AuctionInfo) error {
+
+	if auction_info.Ended_at.Equal(auction_info.Started_at) {
+		return errors.New("auction end time invalid")
+	}
+
+	return nil
+}
+
+func (db *AuctionEventManager) saveAuctionInfo(ctx context.Context, auction_id uint64, auction_info AuctionInfo) error {
 
 	executor, err := db.dms.GetRedisExecutor()
 	if err != nil {
 		return fmt.Errorf("get executor fail: %w", err)
 	}
 
-	var auction_key_prefix string = fmt.Sprintf(db.key_pattern, auction_info.Auction_id)
+	var auction_key string = fmt.Sprintf(db.key_pattern, auction_id)
+	data, err := json.Marshal(auction_info)
+	if err != nil {
+		return fmt.Errorf("json marshal fail: %w", err)
+	}
 
 	timeout_ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	pipe := executor.Pipeline()
-	pipe.Set(timeout_ctx, auction_key_prefix+"starting_price", auction_info.starting_price, 0)
-	pipe.Set(timeout_ctx, auction_key_prefix+"minimum_increase", auction_info.minimum_increase, 0)
-	pipe.Set(timeout_ctx, auction_key_prefix+"started_at", auction_info.started_at.Format(time.RFC3339), 0)
-	pipe.Set(timeout_ctx, auction_key_prefix+"ended_at", auction_info.ended_at.Format(time.RFC3339), 0)
-	pipe.LPush(timeout_ctx, auction_key_prefix+"access_list", "")
-	pipe.LPop(timeout_ctx, auction_key_prefix+"access_list")
-
-	if _, err := pipe.Exec(timeout_ctx); err != nil {
-		return fmt.Errorf("execute pipeline fail: %w", err)
+	validity_period := auction_info.Ended_at.Sub(auction_info.Started_at)
+	if err := executor.Set(timeout_ctx, auction_key, data, validity_period).Err(); err != nil {
+		return fmt.Errorf("save info into redis fail: %w", err)
 	}
 
 	return nil
@@ -76,20 +101,23 @@ func (db *AuctionEventManager) CheckPermissionForBid(ctx context.Context, auctio
 		return false, fmt.Errorf("get executor fail: %w", err)
 	}
 
-	var auction_key_prefix string = fmt.Sprintf(db.key_pattern, auction_id)
+	var auction_key string = fmt.Sprintf(db.key_pattern, auction_id)
 
 	timeout_ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	values, err := executor.LRange(timeout_ctx, auction_key_prefix+"access_list", 0, -1).Result()
+	values, err := executor.Get(timeout_ctx, auction_key).Bytes()
 	if err != nil {
-		return false, fmt.Errorf("get access list fail: %w", err)
+		return false, fmt.Errorf("get info fail: %w", err)
 	}
 
-	for _, item := range values {
-		if item == open_id {
-			return true, nil
-		}
+	var auction_info AuctionInfo
+	if err := json.Unmarshal(values, &auction_info); err != nil {
+		return false, fmt.Errorf("decode json byte fail: %w", err)
+	}
+
+	if slices.Contains(auction_info.Access_list, open_id) {
+		return true, nil
 	}
 
 	return false, nil
@@ -102,12 +130,40 @@ func (db *AuctionEventManager) AuthorizeToBid(ctx context.Context, auction_id ui
 		return fmt.Errorf("get executor fail: %w", err)
 	}
 
-	var auction_key_prefix string = fmt.Sprintf(db.key_pattern, auction_id)
+	var auction_key string = fmt.Sprintf(db.key_pattern, auction_id)
 
 	timeout_ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	length, err := executor.LPushX(timeout_ctx, auction_key_prefix+"access_list", open_id).Result()
+	return nil
+}
+
+func (db *AuctionEventManager) Bid(ctx context.Context, auction_id uint64, event AuctionEvent) error {
+
+	executor, err := db.dms.GetRedisExecutor()
+	if err != nil {
+		return fmt.Errorf("get executor fail: %w", err)
+	}
+
+	var auction_key_prefix string = fmt.Sprintf(db.key_pattern, auction_id)
+
+	mutex_value := uuid.NewString()
+	mutex_key := auction_key_prefix + "bid_record_mutex"
+
+	timeout_ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	// 对对应商品的竞拍信息上互斥锁
+	if _, err := executor.SetEx(timeout_ctx, mutex_key, mutex_value, 3*time.Second).Result(); err != nil {
+		return fmt.Errorf("get mutex fail: %w", err)
+	}
+
+	data, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("json marshal fail: %w", err)
+	}
+
+	length, err := executor.LPushX(timeout_ctx, auction_key_prefix+"bid_record_list", data).Result()
 	if err != nil {
 		return fmt.Errorf("exec fail: %w", err)
 	}
@@ -117,8 +173,4 @@ func (db *AuctionEventManager) AuthorizeToBid(ctx context.Context, auction_id ui
 	}
 
 	return nil
-}
-
-func (db *AuctionEventManager) Bid(auction_id uint64, event AuctionEvent) error {
-
 }
