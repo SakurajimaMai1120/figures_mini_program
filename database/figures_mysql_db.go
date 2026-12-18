@@ -27,15 +27,17 @@ type CreateOrderInput struct {
 
 func (db *FiguresTradeDB) Init(dms_config config.DmsConfig) error {
 
-	var err error
-
 	conf, ok := dms_config.(*config.SQLConfig)
 	if !ok {
 		return fmt.Errorf("FiguresTradeDB recv invalid config type")
 	}
 
-	if err = db.dms.Init(conf); err != nil {
+	if err := db.dms.Init(conf); err != nil {
 		return fmt.Errorf("%s init fail: %w", conf.Db_name, err)
+	}
+
+	if err := db.CreateAppUserInfoTable(); err != nil {
+		return fmt.Errorf("create app user info db fail: %w", err)
 	}
 
 	return nil
@@ -58,7 +60,8 @@ func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
 		unionid VARCHAR(64) DEFAULT NULL COMMENT '微信开放平台关联ID',
 		nickname VARCHAR(64) NOT NULL COMMENT '小程序内用户名称',
 		avatar VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
-		phone VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号'
+		phone VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号',
+		UNIQUE KEY uk_app_user_info_openid (openid)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小程序用户信息表'`
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -136,7 +139,7 @@ func (db *FiguresTradeDB) CreateAuctionInfoTable() error {
 	}
 
 	sql_cmd := `CREATE TABLE IF NOT EXISTS auction_info (
-		id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+		id VARCHAR(64) PRIMARY KEY,
 		product_id BIGINT UNSIGNED NOT NULL COMMENT '商品编号',
 		starting_price BIGINT UNSIGNED NOT NULL COMMENT '起拍价，单位为：分',
 		minimum_increase INT UNSIGNED NOT NULL COMMENT '最低加价增幅，单位为：分',

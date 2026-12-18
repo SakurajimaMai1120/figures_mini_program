@@ -26,7 +26,7 @@ func GetAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 	}
 
 	jwt_inst := jwt_service.GetJwtServiceInst()
-	jwt_payload, err := jwt_inst.ParseJwtEncryptionToken(req_msg.Jwt_token_string)
+	open_id, err := jwt_inst.ParseJwtEncryptionToken(req_msg.Jwt_token_string)
 	if err != nil {
 		resp_writer.WriteHeader(http.StatusUnauthorized)
 		fmt.Println("parse jwt token string fail")
@@ -48,7 +48,7 @@ func GetAvatarHandler(resp_writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	user_info, err := db.GetUserAccountInfoByOpenid(req.Context(), jwt_payload.OpenId)
+	user_info, err := db.GetUserAccountInfoByOpenid(req.Context(), open_id)
 	if err != nil {
 		resp_writer.WriteHeader(http.StatusInternalServerError)
 		fmt.Println(fmt.Errorf("search info fail: %w", err))

@@ -16,7 +16,7 @@ import (
 *** 密钥文件不提交 github ***
 通过 「openssl genrsa -out 密钥文件名称.pem 2048」 命令即可生成 rsa256 密钥
 */
-var private_key_file_path string = "/Applications/golang_projects/private_key.pem"
+var private_key_file_path string = "/Applications/future/golang_projects/private_key.pem"
 
 var (
 	jwt_service    *JwtService
@@ -80,10 +80,10 @@ func (service *JwtService) GenJwtEncryptionToken(openid string, jti string) (str
 	return token.SignedString(service.rsa_key)
 }
 
-func (service *JwtService) ParseJwtEncryptionToken(token_string string) (*JwtInfo, error) {
+func (service *JwtService) ParseJwtEncryptionToken(token_string string) (open_id string, err error) {
 
 	if service.rsa_key == nil {
-		return nil, errors.New("service is not inited")
+		return "", errors.New("service is not inited")
 	}
 
 	info := &JwtInfo{}
@@ -92,12 +92,13 @@ func (service *JwtService) ParseJwtEncryptionToken(token_string string) (*JwtInf
 	})
 
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	if !token.Valid {
-		return nil, errors.New("token string is invalid")
+		err = errors.New("token string is invalid")
+		return "", err
 	}
 
-	return info, nil
+	return info.OpenId, nil
 }
