@@ -9,6 +9,7 @@ var FIGURES_TRADE_DB_NAME = "figures_trade"
 var USER_SESSION_KEY_CACHE_NAME = "user_session_key_cache"
 var WECHAT_ASSOC_ACCOUNT_DB_NAME = "Figures"
 var USER_AVATAR_STORE_PATH = "/Applications/avatars/"
+var USER_AVATAR_ACCESS_PATH = "/avatar/"
 
 type DmsConfig interface {
 	LoadConfig() error

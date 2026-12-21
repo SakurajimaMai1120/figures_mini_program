@@ -1,0 +1,58 @@
+<template name="portrait">
+  <view class="portrait">
+    <image wx:if="{{src}}" class="avatar" src="{{src}}" mode="aspectFill" binderror="onAvatarError" />
+    <view wx:else class="paddle"><view class="disc">拍</view></view>
+  </view>
+</template>
+
+<view class="home">
+  <view class="title">个人主页</view>
+  <view class="card">
+    <view class="card-head">
+      <text>拍友名片</text>
+      <text class="status">{{user ? '已登录' : '游客模式'}}</text>
+    </view>
+    <template is="portrait" data="{{src: user && !avatarFailed ? user.avatar_url : ''}}" />
+    <view class="name">{{user ? user.nickname : '你好，游客'}}</view>
+    <view class="hint">{{user ? '参与竞拍时将展示你的昵称和头像' : '可以先逛逛，参与竞拍时再登录'}}</view>
+    <view class="divider"></view>
+    <button class="primary" bindtap="openAccount">{{user ? '编辑个人资料' : '登录 / 注册'}}</button>
+  </view>
+  <button wx:if="{{user}}" class="secondary" bindtap="logout">退出登录</button>
+</view>
+
+<view wx:if="{{sheet}}" class="overlay">
+  <view class="mask" bindtap="closeSheet"></view>
+  <view class="sheet">
+    <block wx:if="{{sheet === 'login'}}">
+      <view class="heading">微信登录</view>
+      <view class="intro">首次登录将创建拍卖账号并分配默认昵称和头像。你可以稍后修改。</view>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
+      <button class="primary" disabled="{{busy}}" loading="{{busy}}" bindtap="login">
+        {{busy ? '正在登录' : '微信登录'}}
+      </button>
+    </block>
+    <form wx:else bindsubmit="saveProfile">
+      <view class="heading">{{sheet === 'welcome' ? '设置你的拍友名片' : '编辑个人资料'}}</view>
+      <view wx:if="{{sheet === 'welcome'}}" class="intro">已为你创建默认名片，跳过后仍可在个人主页修改。</view>
+      <button class="choose" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{busy}}">
+        <template is="portrait" data="{{src: avatarPath || (avatarFailed ? '' : user.avatar_url)}}" />
+        <text>使用微信头像或选择图片</text>
+      </button>
+      <view class="field">
+        <text>昵称</text>
+        <input name="nickname" type="nickname" value="{{user.nickname}}" placeholder="请输入昵称"
+          maxlength="-1" disabled="{{busy}}" bindinput="onNicknameInput" bindblur="onNicknameInput" />
+        <text class="count {{nicknameLength > 16 ? 'over' : ''}}">{{nicknameLength}}/16</text>
+      </view>
+      <view class="help">点击输入框，可选用微信昵称或自己填写。</view>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
+      <button form-type="submit" class="primary" disabled="{{busy}}" loading="{{busy}}">
+        {{busy ? '正在保存' : '保存资料'}}
+      </button>
+    </form>
+    <button class="secondary" bindtap="closeSheet" disabled="{{busy}}">
+      {{sheet === 'login' ? '继续浏览' : (sheet === 'welcome' ? '跳过' : '取消')}}
+    </button>
+  </view>
+</view>

@@ -19,8 +19,8 @@ func main() {
 	}
 
 	// 目前简略方案，后续需整改搭配使用 Nginx 负载均衡
-	http.Handle("/avatar/",
-		http.StripPrefix("/avatar/", http.FileServer(http.Dir(config.USER_AVATAR_STORE_PATH))))
+	http.Handle(config.USER_AVATAR_ACCESS_PATH,
+		http.StripPrefix(config.USER_AVATAR_ACCESS_PATH, http.FileServer(http.Dir(config.USER_AVATAR_STORE_PATH))))
 
 	http.HandleFunc("/login", login.HandleLoginReq)
 	http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {

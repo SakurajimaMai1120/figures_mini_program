@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"my_golang_demo/config"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -24,6 +26,17 @@ type UserAccountInfo struct {
 
 type CreateOrderInput struct {
 }
+
+// app_user_info 数据表字段名
+const (
+	USER_INFO_OPEN_ID  = "openid"
+	USER_INFO_UNION_ID = "unionid"
+	USER_INFO_NICKNAME = "nickname"
+	USER_INFO_AVATAR   = "avatar"
+	USER_INFO_PHONE    = "phone"
+)
+
+var USER_INFO_TABLE_FIELDS = []string{USER_INFO_OPEN_ID, USER_INFO_UNION_ID, USER_INFO_NICKNAME, USER_INFO_AVATAR, USER_INFO_PHONE}
 
 func (db *FiguresTradeDB) Init(dms_config config.DmsConfig) error {
 
@@ -56,12 +69,12 @@ func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
 
 	sql_cmd := `CREATE TABLE IF NOT EXISTS app_user_info (
 		id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-		openid VARCHAR(64) NOT NULL COMMENT '微信用户唯一标识符',
-		unionid VARCHAR(64) DEFAULT NULL COMMENT '微信开放平台关联ID',
-		nickname VARCHAR(64) NOT NULL COMMENT '小程序内用户名称',
-		avatar VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
-		phone VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号',
-		UNIQUE KEY uk_app_user_info_openid (openid)
+		` + USER_INFO_OPEN_ID + `VARCHAR(64) NOT NULL COMMENT '微信用户唯一标识符',
+		` + USER_INFO_UNION_ID + `VARCHAR(64) DEFAULT NULL COMMENT '微信开放平台关联ID',
+		` + USER_INFO_NICKNAME + `VARCHAR(16) NOT NULL COMMENT '小程序内用户名称',
+		` + USER_INFO_AVATAR + `VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
+		` + USER_INFO_PHONE + `VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号',
+		UNIQUE KEY uk_app_user_info_openid (` + USER_INFO_OPEN_ID + `)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小程序用户信息表'`
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -77,21 +90,41 @@ func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
 	return nil
 }
 
-func (db *FiguresTradeDB) UpdateAppUserInfo(ctx context.Context, openid string, key string, value string) error {
+func (db *FiguresTradeDB) UpdateAppUserInfo(ctx context.Context, openid string, keys []string, values []string) error {
 
 	executor, err := db.dms.GetSQLExecutor()
 	if err != nil {
 		return errors.New("executor is nil")
 	}
 
-	sql_cmd := `UPDATE app_user_info SET ?=? WHERE openid=?`
+	if len(keys) != len(values) {
+		return errors.New("num of keys is not matched with num of vals")
+	}
+
+	if len(keys) == 0 {
+		return nil
+	}
+
+	set := make([]string, 0, len(keys))
+	args := make([]any, 0, len(keys)+1)
+
+	for index, key := range keys {
+		if slices.Contains(USER_INFO_TABLE_FIELDS, key) {
+			set = append(set, key+"=?")
+			args = append(args, values[index])
+			continue
+		}
+		fmt.Printf("key: %s is not valid field\n", key)
+	}
+
+	args = append(args, openid)
+	sql_cmd := `UPDATE app_user_info SET` + strings.Join(set, ", ") + `WHERE openid=?`
 
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-
 	defer cancel()
 
-	if _, exec_err := executor.ExecContext(ctx, sql_cmd, key, value, openid); exec_err != nil {
-		return fmt.Errorf("update userinfo %s fail, value: %s\n: %w", key, value, exec_err)
+	if _, exec_err := executor.ExecContext(ctx, sql_cmd, args...); exec_err != nil {
+		return fmt.Errorf("update userinfo %s fail: %w", openid, exec_err)
 	}
 
 	fmt.Println("update userinfo succ")
