@@ -69,11 +69,11 @@ func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
 
 	sql_cmd := `CREATE TABLE IF NOT EXISTS app_user_info (
 		id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-		` + USER_INFO_OPEN_ID + `VARCHAR(64) NOT NULL COMMENT '微信用户唯一标识符',
-		` + USER_INFO_UNION_ID + `VARCHAR(64) DEFAULT NULL COMMENT '微信开放平台关联ID',
-		` + USER_INFO_NICKNAME + `VARCHAR(16) NOT NULL COMMENT '小程序内用户名称',
-		` + USER_INFO_AVATAR + `VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
-		` + USER_INFO_PHONE + `VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号',
+		` + USER_INFO_OPEN_ID + ` VARCHAR(64) NOT NULL COMMENT '微信用户唯一标识符',
+		` + USER_INFO_UNION_ID + ` VARCHAR(64) DEFAULT NULL COMMENT '微信开放平台关联ID',
+		` + USER_INFO_NICKNAME + ` VARCHAR(16) NOT NULL COMMENT '小程序内用户名称',
+		` + USER_INFO_AVATAR + ` VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
+		` + USER_INFO_PHONE + ` VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号',
 		UNIQUE KEY uk_app_user_info_openid (` + USER_INFO_OPEN_ID + `)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小程序用户信息表'`
 
@@ -90,46 +90,59 @@ func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
 	return nil
 }
 
-func (db *FiguresTradeDB) UpdateAppUserInfo(ctx context.Context, openid string, keys []string, values []string) error {
+func (db *FiguresTradeDB) UpdateAppUserInfo(ctx context.Context, openid string, fields map[string]string) (*UserAccountInfo, error) {
 
-	executor, err := db.dms.GetSQLExecutor()
-	if err != nil {
-		return errors.New("executor is nil")
+	if len(fields) == 0 {
+		return nil, errors.New("nothing to update\n")
 	}
 
-	if len(keys) != len(values) {
-		return errors.New("num of keys is not matched with num of vals")
-	}
+	set := make([]string, 0, len(fields))
+	args := make([]any, 0, len(fields)+1)
 
-	if len(keys) == 0 {
-		return nil
-	}
-
-	set := make([]string, 0, len(keys))
-	args := make([]any, 0, len(keys)+1)
-
-	for index, key := range keys {
+	for key, value := range fields {
 		if slices.Contains(USER_INFO_TABLE_FIELDS, key) {
 			set = append(set, key+"=?")
-			args = append(args, values[index])
+			args = append(args, value)
 			continue
 		}
 		fmt.Printf("key: %s is not valid field\n", key)
 	}
 
 	args = append(args, openid)
-	sql_cmd := `UPDATE app_user_info SET` + strings.Join(set, ", ") + `WHERE openid=?`
+	sql_cmd := `UPDATE app_user_info SET ` + strings.Join(set, ", ") + ` WHERE openid=?`
 
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	if _, exec_err := executor.ExecContext(ctx, sql_cmd, args...); exec_err != nil {
-		return fmt.Errorf("update userinfo %s fail: %w", openid, exec_err)
+	// 开启事务
+	tx, err := db.dms.BeginTx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin transaction fail: %w\n", err)
+	}
+	defer tx.Rollback()
+
+	if _, exec_err := tx.ExecContext(ctx, sql_cmd, args...); exec_err != nil {
+		return nil, fmt.Errorf("update userinfo %s fail: %w", openid, exec_err)
+	}
+
+	var user_info UserAccountInfo
+	err = tx.QueryRowxContext(
+		ctx,
+		`SELECT * from app_user_info WHERE openid=?`,
+		openid,
+	).StructScan(&user_info)
+
+	if err != nil {
+		return nil, fmt.Errorf("query user info after updating fail: %w\n", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit transaction fail: %w\n", err)
 	}
 
 	fmt.Println("update userinfo succ")
 
-	return nil
+	return &user_info, nil
 }
 
 func (db *FiguresTradeDB) CreateFigureInfoTable() error {

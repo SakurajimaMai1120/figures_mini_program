@@ -16,7 +16,7 @@ import (
 *** 密钥文件不提交 github ***
 通过 「openssl genrsa -out 密钥文件名称.pem 2048」 命令即可生成 rsa256 密钥
 */
-var private_key_file_path string = "/Applications/future/golang_projects/private_key.pem"
+var private_key_file_path string = "/Applications/future/figures_mini_program/后端/private_key.pem"
 
 var (
 	jwt_service    *JwtService

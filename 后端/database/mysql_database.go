@@ -70,3 +70,12 @@ func (dms *sqlDatabase) GetSQLExecutor() (sqlxExecutor, error) {
 	}
 	return dms.conn_handler, nil
 }
+
+func (dms *sqlDatabase) BeginTx(ctx context.Context) (*sqlx.Tx, error) {
+
+	if dms.conn_handler == nil {
+		return nil, errors.New("db is not initialized")
+	}
+
+	return dms.conn_handler.BeginTxx(ctx, nil)
+}

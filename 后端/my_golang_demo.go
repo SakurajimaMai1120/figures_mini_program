@@ -6,6 +6,7 @@ import (
 	"my_golang_demo/database"
 	"my_golang_demo/jwt_service"
 	"my_golang_demo/login"
+	"my_golang_demo/user_info_manage"
 	"net/http"
 
 	"github.com/redis/go-redis/v9"
@@ -23,6 +24,7 @@ func main() {
 		http.StripPrefix(config.USER_AVATAR_ACCESS_PATH, http.FileServer(http.Dir(config.USER_AVATAR_STORE_PATH))))
 
 	http.HandleFunc("/login", login.HandleLoginReq)
+	http.HandleFunc("/user/profile", user_info_manage.EditUserProfileHandler)
 	http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("pong"))

@@ -19,5 +19,6 @@
     "useLanDebug": false,
     "ignoreDevUnusedFiles": true
   },
-  "libVersion": "3.18.2"
+  "libVersion": "3.18.2",
+  "condition": {}
 }
