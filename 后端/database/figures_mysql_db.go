@@ -16,12 +16,14 @@ type FiguresTradeDB struct {
 }
 
 type UserAccountInfo struct {
-	Id       uint
-	OpenId   string
-	UnionId  string
-	Nickname string
-	Avatar   string
-	Phone    string
+	Id         uint      `json:"id"`
+	OpenId     string    `json:"openid"`
+	UnionId    string    `json:"unionid"`
+	Nickname   string    `json:"nickname"`
+	Avatar     string    `json:"avatar"`
+	Phone      string    `json:"phone"`
+	Created_at time.Time `json:"created_at"`
+	Updated_at time.Time `json:"updated_at"`
 }
 
 type CreateOrderInput struct {
@@ -74,6 +76,8 @@ func (db *FiguresTradeDB) CreateAppUserInfoTable() error {
 		` + USER_INFO_NICKNAME + ` VARCHAR(16) NOT NULL COMMENT '小程序内用户名称',
 		` + USER_INFO_AVATAR + ` VARCHAR(255) NOT NULL COMMENT '小程序内用户头像图片链接',
 		` + USER_INFO_PHONE + ` VARCHAR(11) DEFAULT NULL COMMENT '小程序内用户绑定的手机号',
+		created_at DATETIME NOT NULL COMMENT '用户注册时间',
+		updated_at DATETIME NOT NULL COMMENT '用户个人资料修改时间',
 		UNIQUE KEY uk_app_user_info_openid (` + USER_INFO_OPEN_ID + `)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小程序用户信息表'`
 
@@ -107,6 +111,9 @@ func (db *FiguresTradeDB) UpdateAppUserInfo(ctx context.Context, openid string, 
 		}
 		fmt.Printf("key: %s is not valid field\n", key)
 	}
+
+	set = append(set, "updated_at=?")
+	args = append(args, time.Now().UTC())
 
 	args = append(args, openid)
 	sql_cmd := `UPDATE app_user_info SET ` + strings.Join(set, ", ") + ` WHERE openid=?`
@@ -278,7 +285,9 @@ func (db *FiguresTradeDB) SaveUserAccountInfo(ctx context.Context, info *UserAcc
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	sql_cmd_pattern := "INSERT INTO app_user_info (id, openid, unionid, nickname, avatar, phone) VALUES(:id, :openid, :unionid, :nickname, :avatar, :phone)"
+	info.Created_at = time.Now().UTC()
+	sql_cmd_pattern := "INSERT INTO app_user_info (id, openid, unionid, nickname, avatar, phone, created_at) " +
+		"VALUES(:id, :openid, :unionid, :nickname, :avatar, :phone, :created_at)"
 
 	if _, err = executor.NamedExecContext(ctx, sql_cmd_pattern, info); err != nil {
 		return err

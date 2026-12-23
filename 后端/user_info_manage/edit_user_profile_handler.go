@@ -58,10 +58,20 @@ type UserInfoEditErrcode int
 
 const (
 	JWT_TOKEN_EXPIRE UserInfoEditErrcode = iota
-	INVALID_NICKNAME
-	INVALID_AVATAR
+	INVALID_NICKNAME_LENGTH
+	INVALID_AVATAR_SIZE
 	UNSUPPORT_AVATAR_PIC_TYPE
 )
+
+type UserInfoEditErr struct {
+	Err_code      UserInfoEditErrcode
+	Err_msg       string
+	Http_err_code int
+}
+
+func (err UserInfoEditErr) Error() string {
+	return err.Err_msg
+}
 
 type UserInfoFieldUpdateFunc func(*multipart.Part, *UserProfileInfo) error
 
@@ -112,7 +122,15 @@ func EditUserProfileHandler(resp_writer http.ResponseWriter, req *http.Request) 
 	profile_info.Openid = open_id
 
 	if err := parseHttpRequestBody(req, &profile_info); err != nil {
-		fmt.Println(fmt.Errorf("get reader fail: %w", err))
+		fmt.Println(fmt.Errorf("get reader fail: %v", err))
+
+		var customize_err UserInfoEditErr
+		if errors.As(err, &customize_err) {
+			handleErr(resp_writer, customize_err.Http_err_code, customize_err.Err_code)
+			fmt.Println(customize_err.Err_msg)
+			return
+		}
+
 		resp_writer.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -234,12 +252,20 @@ func editUserNickname(part *multipart.Part, profile_info *UserProfileInfo) error
 	}
 
 	if len(data) > MAX_NICK_NAME_BYTES {
-		return fmt.Errorf("nickname length invalid\n")
+		return UserInfoEditErr{
+			Err_code:      INVALID_NICKNAME_LENGTH,
+			Err_msg:       "nickname length invalid\n",
+			Http_err_code: http.StatusBadRequest,
+		}
 	}
 
 	nickname := strings.TrimSpace(string(data))
 	if nickname == "" {
-		return errors.New("nickname is empty")
+		return UserInfoEditErr{
+			Err_code:      INVALID_NICKNAME_LENGTH,
+			Err_msg:       "nickname is empty\n",
+			Http_err_code: http.StatusBadRequest,
+		}
 	}
 
 	profile_info.User_info_modified_fields[NICKNAME_FIELD_NAME_IN_MSG] = nickname
@@ -260,7 +286,11 @@ func editUserAvatar(part *multipart.Part, profile_info *UserProfileInfo) error {
 	}
 
 	if len(data) > MAX_AVATAR_PICTURE_BYTES {
-		return errors.New("avatar picture is too large\n")
+		return UserInfoEditErr{
+			Err_code:      INVALID_AVATAR_SIZE,
+			Err_msg:       "avatar picture is too large\n",
+			Http_err_code: http.StatusBadRequest,
+		}
 	}
 
 	// 解析图片格式 -> format 变量、配置（深度、颜色等）
@@ -272,7 +302,11 @@ func editUserAvatar(part *multipart.Part, profile_info *UserProfileInfo) error {
 	// 获取对应图片格式的文件拓展名
 	ext, ok := file_extension_map[format]
 	if !ok {
-		return fmt.Errorf("invalid avatar type: %w", err)
+		return UserInfoEditErr{
+			Err_code:      UNSUPPORT_AVATAR_PIC_TYPE,
+			Err_msg:       "invalid avatar type",
+			Http_err_code: http.StatusBadRequest,
+		}
 	}
 
 	// 创建临时文件，如果一上来就替换，后续操作失败会导致新旧头像图片均失效
